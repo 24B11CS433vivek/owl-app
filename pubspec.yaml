@@ -1,18 +1,24 @@
 name: floating_character
-description: Floating animated character overlay test
+description: Floating animated personal assistant
 publish_to: 'none'
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
-  dio: ^5.9.2
   flutter:
     sdk: flutter
   lottie: ^3.0.0
+  dio: ^5.9.2
   package_info_plus: ^10.1.0
   path_provider: ^2.1.5
+  shared_preferences: ^2.3.0
+  sqflite: ^2.3.0
+  flutter_local_notifications: ^17.0.0
+  just_audio: ^0.9.36
+  permission_handler: ^11.0.0
+  android_alarm_manager_plus: ^4.0.0
 
 flutter:
   uses-material-design: true
@@ -27,3 +33,5 @@ flutter:
     - assets/spider.json
     - assets/popup.json
     - assets/vibe.json
+    - assets/lottie.min.js
+    - assets/sounds/

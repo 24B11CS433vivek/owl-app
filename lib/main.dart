@@ -1,10 +1,13 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'pages/todo_page.dart';
+import 'pages/reminder_page.dart';
+import 'pages/settings_page.dart';
 
 const platform = MethodChannel('com.example.floating_character/overlay');
 const installChannel = MethodChannel('com.example.floating_character/install');
@@ -12,7 +15,8 @@ const installChannel = MethodChannel('com.example.floating_character/install');
 const String githubUser = '24B11CS433vivek';
 const String githubRepo = 'owl-app';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
 }
 
@@ -36,11 +40,55 @@ class MyApp extends StatelessWidget {
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.black,
             foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12)),
           ),
         ),
       ),
-      home: const HomePage(),
+      home: const RootPage(),
+    );
+  }
+}
+
+class RootPage extends StatefulWidget {
+  const RootPage({super.key});
+
+  @override
+  State<RootPage> createState() => _RootPageState();
+}
+
+class _RootPageState extends State<RootPage> {
+  int _currentIndex = 0;
+
+  final List<Widget> _pages = const [
+    HomePage(),
+    TodoPage(),
+    ReminderPage(),
+    SettingsPage(),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: IndexedStack(
+        index: _currentIndex,
+        children: _pages,
+      ),
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: _currentIndex,
+        onTap: (i) => setState(() => _currentIndex = i),
+        selectedItemColor: Colors.black,
+        unselectedItemColor: Colors.black38,
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: Colors.white,
+        elevation: 8,
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
+          BottomNavigationBarItem(icon: Icon(Icons.check_circle_outline), label: 'Tasks'),
+          BottomNavigationBarItem(icon: Icon(Icons.alarm), label: 'Reminders'),
+          BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Settings'),
+        ],
+      ),
     );
   }
 }
@@ -57,6 +105,7 @@ class _HomePageState extends State<HomePage> {
   String _currentState = 'Idle';
   double _downloadProgress = 0;
   bool _isDownloading = false;
+  bool _overlayVisible = false;
 
   final List<Map<String, dynamic>> _states = [
     {'label': '😴 Idle',    'file': 'assets/idle.json',   'state': 'Idle'},
@@ -74,23 +123,35 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    Future.delayed(const Duration(seconds: 1), () => _checkForUpdate());
+    _loadLastAnimation();
+    Future.delayed(const Duration(seconds: 2), () => _checkForUpdate());
+  }
+
+  Future<void> _loadLastAnimation() async {
+    final prefs = await SharedPreferences.getInstance();
+    final last = prefs.getString('last_animation') ?? 'assets/idle.json';
+    final match = _states.firstWhere(
+      (s) => s['file'] == last,
+      orElse: () => _states[0],
+    );
+    setState(() {
+      _currentAnimation = last;
+      _currentState = match['state'];
+    });
   }
 
   Future<void> _checkForUpdate() async {
     try {
       final packageInfo = await PackageInfo.fromPlatform();
       final currentVersion = packageInfo.version;
-
       final dio = Dio();
       final response = await dio.get(
         'https://api.github.com/repos/$githubUser/$githubRepo/releases/latest',
         options: Options(headers: {'Accept': 'application/vnd.github.v3+json'}),
       );
-
-      final latestVersion = response.data['tag_name'].toString().replaceAll('v', '');
+      final latestVersion =
+          response.data['tag_name'].toString().replaceAll('v', '');
       final apkUrl = response.data['assets'][0]['browser_download_url'];
-
       if (latestVersion != currentVersion) {
         _showUpdateDialog(latestVersion, apkUrl);
       }
@@ -106,9 +167,11 @@ class _HomePageState extends State<HomePage> {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Text('🦉 Update Available!',
-              style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+              style:
+                  TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -121,7 +184,8 @@ class _HomePageState extends State<HomePage> {
                 LinearProgressIndicator(
                   value: _downloadProgress,
                   backgroundColor: Colors.grey[200],
-                  valueColor: const AlwaysStoppedAnimation<Color>(Colors.black),
+                  valueColor:
+                      const AlwaysStoppedAnimation<Color>(Colors.black),
                 ),
                 const SizedBox(height: 8),
                 Text('${(_downloadProgress * 100).toStringAsFixed(0)}%',
@@ -132,7 +196,8 @@ class _HomePageState extends State<HomePage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Later', style: TextStyle(color: Colors.black45)),
+              child:
+                  const Text('Later', style: TextStyle(color: Colors.black45)),
             ),
             if (!_isDownloading)
               ElevatedButton(
@@ -148,11 +213,11 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _downloadAndInstall(String apkUrl, StateSetter setDialogState) async {
+  Future<void> _downloadAndInstall(
+      String apkUrl, StateSetter setDialogState) async {
     try {
       final dir = await getExternalStorageDirectory();
       final savePath = '${dir!.path}/update.apk';
-
       final dio = Dio();
       await dio.download(
         apkUrl,
@@ -163,26 +228,29 @@ class _HomePageState extends State<HomePage> {
           }
         },
       );
-
       await installChannel.invokeMethod('installApk', {'path': savePath});
     } catch (e) {
       debugPrint('Download failed: $e');
     }
   }
 
-  void _switchAnimation(String file, String state) {
+  void _switchAnimation(String file, String state) async {
     setState(() {
       _currentAnimation = file;
       _currentState = state;
     });
-    platform.invokeMethod('switchAnimation', {'file': file});
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('last_animation', file);
+    if (_overlayVisible) {
+      platform.invokeMethod('switchAnimation', {'file': file});
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('🦉 Owl Character'),
+        title: const Text('🦉 Owl Assistant'),
         actions: [
           IconButton(
             icon: const Icon(Icons.system_update),
@@ -192,6 +260,7 @@ class _HomePageState extends State<HomePage> {
       ),
       body: Column(
         children: [
+          // Preview
           Container(
             height: 200,
             color: Colors.grey[100],
@@ -202,8 +271,11 @@ class _HomePageState extends State<HomePage> {
           Padding(
             padding: const EdgeInsets.all(12),
             child: Text('Current: $_currentState',
-                style: const TextStyle(color: Colors.black54, fontSize: 14)),
+                style:
+                    const TextStyle(color: Colors.black54, fontSize: 14)),
           ),
+
+          // Show / Hide buttons
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -211,7 +283,9 @@ class _HomePageState extends State<HomePage> {
                 Expanded(
                   child: ElevatedButton(
                     onPressed: () async {
-                      await platform.invokeMethod('showOverlay', {'file': _currentAnimation});
+                      await platform.invokeMethod(
+                          'showOverlay', {'file': _currentAnimation});
+                      setState(() => _overlayVisible = true);
                     },
                     child: const Text('🚀 Show on Screen'),
                   ),
@@ -225,6 +299,7 @@ class _HomePageState extends State<HomePage> {
                     ),
                     onPressed: () async {
                       await platform.invokeMethod('hideOverlay');
+                      setState(() => _overlayVisible = false);
                     },
                     child: const Text('❌ Hide'),
                   ),
@@ -236,6 +311,8 @@ class _HomePageState extends State<HomePage> {
           const Text('Tap to preview & switch animation:',
               style: TextStyle(color: Colors.black45, fontSize: 12)),
           const SizedBox(height: 8),
+
+          // Animation grid
           Expanded(
             child: GridView.builder(
               padding: const EdgeInsets.all(12),
@@ -256,7 +333,9 @@ class _HomePageState extends State<HomePage> {
                       color: isSelected ? Colors.black : Colors.grey[100],
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: isSelected ? Colors.black : Colors.grey[300]!,
+                        color: isSelected
+                            ? Colors.black
+                            : Colors.grey[300]!,
                         width: 2,
                       ),
                     ),
@@ -267,7 +346,9 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(height: 4),
                         Text(s['label'],
                             style: TextStyle(
-                              color: isSelected ? Colors.white : Colors.black,
+                              color: isSelected
+                                  ? Colors.white
+                                  : Colors.black,
                               fontSize: 10,
                             ),
                             textAlign: TextAlign.center),

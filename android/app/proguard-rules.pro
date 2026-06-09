@@ -1,0 +1,4 @@
+-keep class io.flutter.** { *; }
+-keep class androidx.** { *; }
+-dontwarn io.flutter.**
+-keep class com.example.floating_character.** { *; }
